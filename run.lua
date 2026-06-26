@@ -9,30 +9,26 @@ local function execp(program, args)
         posix._exit(1)
     end
 end
+local function wait(pid) -- Wait on child pid and save status
+    local _, reason, status = posix.wait(pid)
+    if reason == 'exited' then
+        Settings.status = status
+    elseif reason == 'killed' then
+        Settings.status = status + 128
+    else
+        Settings.status = 1
+    end
+end
 
 ---@param command Command
 function Run(command)
-    local program, args = command.program, command.args
-    if Settings.alias[program] then
-        local alias = Settings.alias[program]
-        args = MergeT(alias[2], args)
-        program = alias[1]
-    end
-
     local pid, err = posix.fork()
     if not pid then
         io.stderr:write(Name .. ': fork failed: ' .. (err or 'unknown error') .. '\n')
     elseif pid == 0 then -- Child process
-        execp(program, args)
+        execp(command.program, command.args)
     else
-        local _, reason, status = posix.wait(pid)
-        if reason == 'exited' then
-            Settings.status = status
-        elseif reason == 'killed' then
-            Settings.status = status + 128
-        else
-            Settings.status = 1
-        end
+        wait(pid)
     end
 end
 
@@ -57,13 +53,6 @@ function RunPipeline(commands)
     end
 
     for i, command in ipairs(commands) do
-        local program, args = command.program, command.args
-        if Settings.alias[program] then
-            local alias = Settings.alias[program]
-            args = MergeT(alias[2], args)
-            program = alias[1]
-        end
-
         local pid, err = posix.fork()
         if not pid then
             io.stderr:write(Name .. ': fork failed: ' .. (err or 'unknown error') .. '\n')
@@ -77,7 +66,7 @@ function RunPipeline(commands)
 
             closePipes(pipes)
 
-            execp(program, args)
+            execp(command.program, command.args)
         else
             children[i] = pid -- Remember all pid's to wait
         end
@@ -86,19 +75,21 @@ function RunPipeline(commands)
     closePipes(pipes)
 
     for i = 1, n do
-        local _, reason, status = posix.wait(children[i])
-        if reason == 'exited' then
-            Settings.status = status
-        elseif reason == 'killed' then
-            Settings.status = status + 128
-        else
-            Settings.status = 1
-        end
+        wait(children[i])
     end
 end
 
 ---@param commands Commands
 function ExecuteCommands(commands)
+    for _, command in ipairs(commands) do
+        local program = command.program
+        if Settings.alias[program] then
+            local alias = Settings.alias[program]
+            command.args = MergeT(alias[2], command.args)
+            command.program = alias[1]
+        end
+    end
+
     local pipeline = {}
     for _, command in ipairs(commands) do
         table.insert(pipeline, command)
