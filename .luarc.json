@@ -1,0 +1,13 @@
+{
+  "runtime": {
+    "version": "LuaJIT"
+  },
+  "workspace": {
+    "checkThirdParty": false,
+    "library": ["luaposix-annotations"],
+    "ignoreDir": ["luaposix-annotations", ".direnv"]
+  },
+  "diagnostics": {
+    "disable": ["redefined-local"]
+  }
+}
