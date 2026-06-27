@@ -36,7 +36,11 @@ while true do
     end
     if #tokens > 0 then
         local commands, err = Parse(tokens)
-        ExecuteCommands(commands)
+        if err then
+            io.stderr:write(err .. '\n')
+        else
+            ExecuteCommands(commands)
+        end
     end
     ::continue::
 end

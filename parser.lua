@@ -5,37 +5,42 @@
 
 ---@alias Commands Command[]
 
----@param type number
----@param content string
-local function evalToken(type, content)
-    if type == Tokens.VAR then
-        return content == '?' and Settings.status or (posix.getenv(content) or '')
-    elseif type == Tokens.WORD then
-        if content:sub(1, 1) == '~' then
-            return ExpandTilde(content)
+---@param token Token
+local function evalToken(token)
+    if token.type == Tokens.VAR then
+        return token.content == '?' and Settings.status or (posix.getenv(token.content) or '')
+    elseif token.type == Tokens.WORD then
+        if token.content:sub(1, 1) == '~' then
+            return ExpandTilde(token.content)
         end
-        return content
-    elseif type == Tokens.QUOTED then
-        return content -- TODO
+        return token.content
+    elseif token.type == Tokens.QUOTED then
+        return token.content -- TODO
     end
 end
 
 ---@param tokens Token[]
----@return Commands|nil, err
+---@return Commands?, err
 function Parse(tokens)
     local commands = {}
     local command = { program = nil, args = {} }
+    local semiprefix
     for _, token in ipairs(tokens) do
-        local type, content = table.unpack(token)
-        if type == Tokens.SEMI or type == Tokens.PIPE then
+        if token.type == Tokens.SEMI or token.type == Tokens.PIPE then
             if not command.program then
-                return nil, 'syntax error near unexpected token: ' .. content
+                if token.type == Tokens.SEMI and #commands == 0 and (not semiprefix) then -- Command can start with 1 semi
+                    semiprefix = true
+                    goto ignore
+                else -- Cmd starting with pipe is invalid
+                    return nil, 'syntax error near unexpected token: ' .. (token.type == Tokens.SEMI and ';' or '|')
+                end
             end
-            command.pipe = type == Tokens.PIPE
+            command.pipe = token.type == Tokens.PIPE
             table.insert(commands, command)
             command = { program = nil, args = {} }
+            ::ignore::
         else
-            local eval = evalToken(type, content)
+            local eval = evalToken(token)
             if eval ~= '' then
                 if not command.program then
                     command.program = eval

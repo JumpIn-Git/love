@@ -1,9 +1,9 @@
 local function execp(program, args)
     local _, err, code = posix.execp(program, args)
     io.stderr:write(Name .. ': execp failed: ' .. (err or 'unknown error') .. '\n') -- If we reach this point it failed
-    if code == posix.ENOENT then                                                    -- ENOENT (Not Found)
+    if code == posix.ENOENT then                                                    -- (Not Found)
         posix._exit(127)
-    elseif code == posix.EACCES then                                                -- EACCES (Permission Denied)
+    elseif code == posix.EACCES then                                                -- (Permission Denied)
         posix._exit(126)
     else
         posix._exit(1)
