@@ -10,6 +10,7 @@ Tokens = {
 ---@class Token
 ---@field type number
 ---@field content string|nil
+---@field double boolean
 
 ---@param input string
 ---@return Token[]?, err
@@ -19,11 +20,12 @@ function Tokenizer(input)
     while pos do
         local s = input:sub(pos, pos)
         if s == '$' then
-            local pattern = '[^%w_]' -- Until no int,char or _
-            if input:sub(pos + 1, pos + 1) == '?' then
-                table.insert(result, { type = Tokens.VAR, content = '?' })
+            local pattern = '[^%w_]'           -- Until no int,char or _; TODO cant start with a number
+            local next = input:sub(pos + 1, pos + 1)
+            if next == '?' or next == '$' then -- $? returns status, $$ pid
+                table.insert(result, { type = Tokens.VAR, content = next })
                 pos = pos + 2
-            elseif input:sub(pos + 1, pos + 1):match(pattern) or input:sub(pos + 1, pos + 1) == '' then
+            elseif next:match(pattern) then                                 -- Just a regular $ no var (works if last char)
                 table.insert(result, { type = Tokens.WORD, content = '$' }) -- TODO this adds a unnessary space between args
                 pos = pos + 1
             else
@@ -40,30 +42,30 @@ function Tokenizer(input)
             if not close then
                 return nil, "syntax error: unterminated single-quoted string"
             end
-            table.insert(result, { type = Tokens.QUOTED, content = input:sub(pos + 1, close - 1) })
+            table.insert(result, { type = Tokens.QUOTED, content = input:sub(pos + 1, close - 1) }) -- ' doesnt need any special \ handling
             pos = close + 1
         elseif s == '"' then
-            local tmppos = pos + 1
+            local from = pos + 1
             while true do
-                local close = input:find('"', tmppos, true)
+                local close = input:find('"', from, true)
                 if not close then
                     return nil, "syntax error: unterminated double-quoted string"
                 end
-                local n = 0
-                while close - n - 1 >= 1 and input:sub(close - n - 1, close - n - 1) == '\\' do
-                    n = n + 1
+                local slashes = 0
+                while close - slashes - 1 >= 1 and input:sub(close - slashes - 1, close - slashes - 1) == '\\' do
+                    slashes = slashes + 1
                 end
-                if n % 2 == 0 then
+                if slashes % 2 == 0 then
                     local raw = input:sub(pos + 1, close - 1)
-                    table.insert(result, { type = Tokens.QUOTED, content = raw:gsub('\\(.)', '%1') })
+                    table.insert(result, { type = Tokens.QUOTED, content = raw:gsub('\\(.)', '%1'), double = true })
                     pos = close + 1
                     break
                 else
-                    tmppos = close + 1
+                    from = close + 1 -- Found " was escaped, move on
                 end
             end
         elseif s == '|' then
-            if #result > 0 and result[#result].type == Tokens.PIPE then
+            if (result[#result] or {}).type == Tokens.PIPE then
                 return nil, 'syntax error: double pipe'
             end
             table.insert(result, { type = Tokens.PIPE })
@@ -80,7 +82,7 @@ function Tokenizer(input)
                         table.insert(word, input:sub(pos + 1, pos + 1))
                         pos = pos + 2
                     else
-                        pos = pos + 1                -- TODO track EOF \ aka split line
+                        pos = nil                    -- TODO track EOF \ aka split line
                     end
                 elseif char:match("[%s'\";|$]") then -- Main loop will handle this
                     break
@@ -90,6 +92,9 @@ function Tokenizer(input)
                 end
             end
             table.insert(result, { type = Tokens.WORD, content = table.concat(word) })
+        end
+        if not pos then -- Set pos to nil to prematurely exit
+            break
         end
         pos = input:find("%S", pos) -- Jump to first non-space
     end

@@ -38,3 +38,11 @@ function ExpandTilde(s)
         return s
     end
 end
+
+function Ppparse(parser, args) -- Pretty pparse, same output as parse (argparse)
+    local ok, res = parser:pparse(args)
+    if not ok then
+        io.stderr:write(("%s\n\nError: %s\n"):format(parser:get_usage(), res))
+    end
+    return ok, res
+end

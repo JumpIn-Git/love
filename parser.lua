@@ -8,14 +8,23 @@
 ---@param token Token
 local function evalToken(token)
     if token.type == Tokens.VAR then
-        return token.content == '?' and Settings.status or (posix.getenv(token.content) or '')
+        if token.content == '?' then
+            return Settings.status
+        elseif token.content == '$' then
+            return posix.getpid().pid
+        else
+            return (posix.getenv(token.content) or '')
+        end
     elseif token.type == Tokens.WORD then
         if token.content:sub(1, 1) == '~' then
             return ExpandTilde(token.content)
         end
         return token.content
     elseif token.type == Tokens.QUOTED then
-        return token.content -- TODO
+        if token.double then
+            return token.content -- TODO
+        end
+        return token.content
     end
 end
 
@@ -28,7 +37,7 @@ function Parse(tokens)
     for _, token in ipairs(tokens) do
         if token.type == Tokens.SEMI or token.type == Tokens.PIPE then
             if not command.program then
-                if token.type == Tokens.SEMI and #commands == 0 and (not semiprefix) then -- Command can start with 1 semi
+                if token.type == Tokens.SEMI and #commands == 0 and (not semiprefix) then -- Command can start with 1 semi; TODO move this logic to tokenizer
                     semiprefix = true
                     goto ignore
                 else -- Cmd starting with pipe is invalid

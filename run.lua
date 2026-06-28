@@ -34,9 +34,9 @@ end
 
 ---@param commands Commands
 function RunPipeline(commands)
-    local n = #commands
+    local l = #commands
     local pipes, children = {}, {}
-    for i = 1, n - 1 do
+    for i = 1, l - 1 do
         local rd, wr = posix.pipe()
         if not rd then
             io.stderr:write(Name .. ': pipe failed\n')
@@ -60,7 +60,7 @@ function RunPipeline(commands)
             if i > 1 then -- Read from pipe, exclude first
                 posix.dup2(pipes[i - 1].rd, 0)
             end
-            if i < n then -- Write to pipe, exclude last
+            if i < l then -- Write to pipe, exclude last
                 posix.dup2(pipes[i].wr, 1)
             end
 
@@ -74,7 +74,7 @@ function RunPipeline(commands)
 
     closePipes(pipes)
 
-    for i = 1, n do
+    for i = 1, l do
         wait(children[i])
     end
 end
@@ -92,10 +92,16 @@ function ExecuteCommands(commands)
 
     local pipeline = {}
     for _, command in ipairs(commands) do
-        table.insert(pipeline, command)
         if not command.pipe then
-            RunPipeline(pipeline)
-            pipeline = {}
+            if #pipeline == 0 then -- Standalone cmd
+                Run(command)
+            else                   -- End of pipeline
+                table.insert(pipeline, command)
+                RunPipeline(pipeline)
+                pipeline = {}
+            end
+        else -- Pipe, add to pipeline
+            table.insert(pipeline, command)
         end
     end
 end
