@@ -20,7 +20,7 @@ function Tokenizer(input)
     while pos do
         local s = input:sub(pos, pos)
         if s == '$' then
-            local pattern = '[^%w_]'           -- Until no int,char or _; TODO cant start with a number
+            local pattern = '[^%w]'            -- Until no int,char or _; TODO cant start with a number
             local next = input:sub(pos + 1, pos + 1)
             if next == '?' or next == '$' then -- $? returns status, $$ pid
                 table.insert(result, { type = Tokens.VAR, content = next })
@@ -93,7 +93,7 @@ function Tokenizer(input)
             end
             table.insert(result, { type = Tokens.WORD, content = table.concat(word) })
         end
-        if not pos then -- Set pos to nil to prematurely exit
+        if pos == nil then
             break
         end
         pos = input:find("%S", pos) -- Jump to first non-space

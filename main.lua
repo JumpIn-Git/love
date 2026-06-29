@@ -2,6 +2,7 @@ Name = 'pojit'
 require 'lib'
 require 'tokens'
 require 'parser'
+require 'builtins'
 require 'run'
 
 Settings = require 'settings'
@@ -31,16 +32,13 @@ while true do
 
     local tokens, err = Tokenizer(input)
     if err then
-        io.stderr:write(err .. '\n')
-        goto continue
-    end
-    if #tokens > 0 then
+        io.stderr:write(Name .. ': ' .. err .. '\n')
+    elseif #tokens > 0 then
         local commands, err = Parse(tokens)
         if err then
-            io.stderr:write(err .. '\n')
+            io.stderr:write(Name .. ': ' .. err .. '\n')
         else
             ExecuteCommands(commands)
         end
     end
-    ::continue::
 end

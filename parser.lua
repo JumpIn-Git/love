@@ -29,7 +29,7 @@ local function evalToken(token)
 end
 
 ---@param tokens Token[]
----@return Commands?, err
+---@return Commands?, err | Commands, err
 function Parse(tokens)
     local commands = {}
     local command = { program = nil, args = {} }
@@ -52,7 +52,13 @@ function Parse(tokens)
             local eval = evalToken(token)
             if eval ~= '' then
                 if not command.program then
-                    command.program = eval
+                    if Settings.alias[eval] then
+                        local alias = Settings.alias[eval]
+                        command.program = alias[1]
+                        command.args = alias[2]
+                    else
+                        command.program = eval
+                    end
                 else
                     table.insert(command.args, eval)
                 end

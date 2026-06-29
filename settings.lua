@@ -18,6 +18,7 @@ Settings.cwd = posix.getcwd() or (function()
     io.stderr:write('shell-init: critical error, unable to bind working directory\n')
     return '/'
 end)()
+posix.setenv('OLDPWD', Settings.cwd)
 
 Settings.prompt = function()
     local cyan   = "\27[36m"

@@ -1,27 +1,20 @@
 local function execp(program, args)
     local _, err, code = posix.execp(program, args)
     io.stderr:write(Name .. ': execp failed: ' .. (err or 'unknown error') .. '\n') -- If we reach this point it failed
-    if code == posix.ENOENT then                                                    -- (Not Found)
-        posix._exit(127)
-    elseif code == posix.EACCES then                                                -- (Permission Denied)
-        posix._exit(126)
-    else
-        posix._exit(1)
-    end
+    posix._exit(code == posix.ENOENT and 127 or code == posix.EACCES and 126 or 1)
 end
 local function wait(pid) -- Wait on child pid and save status
     local _, reason, status = posix.wait(pid)
-    if reason == 'exited' then
-        Settings.status = status
-    elseif reason == 'killed' then
-        Settings.status = status + 128
-    else
-        Settings.status = 1
-    end
+    Settings.statss =
+        reason == 'exited' and status or reason == 'killed' and status + 128 or 1
 end
 
 ---@param command Command
-function Run(command)
+function Run(command)                                                  -- Non pipe single command
+    if Builtins[command.program] then
+        Settings.status = Builtins[command.program](command.args) or 0 -- Run non-piping builtins in parent
+        return
+    end
     local pid, err = posix.fork()
     if not pid then
         io.stderr:write(Name .. ': fork failed: ' .. (err or 'unknown error') .. '\n')
@@ -29,6 +22,13 @@ function Run(command)
         execp(command.program, command.args)
     else
         wait(pid)
+    end
+end
+
+local function closePipes(pipes)
+    for _, p in ipairs(pipes) do
+        posix.close(p.rd)
+        posix.close(p.wr)
     end
 end
 
@@ -45,17 +45,12 @@ function RunPipeline(commands)
         pipes[i] = { rd = rd, wr = wr }
     end
 
-    local function closePipes(pipes)
-        for _, p in ipairs(pipes) do
-            posix.close(p.rd)
-            posix.close(p.wr)
-        end
-    end
-
     for i, command in ipairs(commands) do
         local pid, err = posix.fork()
         if not pid then
             io.stderr:write(Name .. ': fork failed: ' .. (err or 'unknown error') .. '\n')
+            closePipes(pipes)
+            return
         elseif pid == 0 then
             if i > 1 then -- Read from pipe, exclude first
                 posix.dup2(pipes[i - 1].rd, 0)
@@ -66,30 +61,25 @@ function RunPipeline(commands)
 
             closePipes(pipes)
 
-            execp(command.program, command.args)
+            if Builtins[command.program] then
+                posix._exit(Builtins[command.program](command.args) or 0)
+            else
+                execp(command.program, command.args)
+            end
         else
-            children[i] = pid -- Remember all pid's to wait
+            children[i] = pid -- Remember all pid's to wait for
         end
     end
 
     closePipes(pipes)
 
     for i = 1, l do
-        wait(children[i])
+        if children[i] then wait(children[i]) end
     end
 end
 
 ---@param commands Commands
 function ExecuteCommands(commands)
-    for _, command in ipairs(commands) do
-        local program = command.program
-        if Settings.alias[program] then
-            local alias = Settings.alias[program]
-            command.args = MergeT(alias[2], command.args)
-            command.program = alias[1]
-        end
-    end
-
     local pipeline = {}
     for _, command in ipairs(commands) do
         if not command.pipe then
