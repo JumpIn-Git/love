@@ -10,15 +10,13 @@ function Builtins.cd(args)
     if old then
         parsed.dir = posix.getenv('OLDPWD')
         if not parsed.dir then
-            io.stderr:write(Name .. ': cd: OLDPWD not set')
-            return 1
+            io.stderr:write(Name .. ': cd: OLDPWD not set'); return 1
         end
     end
 
     local ok, err = posix.chdir(parsed.dir)
     if not ok then
-        io.stderr:write(Name .. ': cd: ' .. err .. '\n')
-        return 1
+        io.stderr:write(Name .. ': cd: ' .. err .. '\n'); return 1
     end
 
     if old then print(parsed.dir) end

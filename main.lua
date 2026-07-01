@@ -6,8 +6,8 @@ require 'builtins'
 require 'run'
 
 Settings = require 'settings'
-local parser = argparse(Name, 'A luaJIT shell using luaposix.')
-parser:flag('-v --version')
+local parser = argparse(Name, 'A luaJIT shell.')
+parser:flag('-v --version', 'Display version and exit')
 local res = parser:parse()
 if res.version then
     print(Settings.version); os.exit(0)

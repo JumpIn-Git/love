@@ -1,11 +1,11 @@
 local function execp(program, args)
     local _, err, code = posix.execp(program, args)
-    io.stderr:write(Name .. ': execp failed: ' .. (err or 'unknown error') .. '\n') -- If we reach this point it failed
+    io.stderr:write(Name .. ': ' .. (err or 'unknown error') .. '\n') -- If we reach this point it failed
     posix._exit(code == posix.ENOENT and 127 or code == posix.EACCES and 126 or 1)
 end
 local function wait(pid) -- Wait on child pid and save status
     local _, reason, status = posix.wait(pid)
-    Settings.statss =
+    Settings.status =
         reason == 'exited' and status or reason == 'killed' and status + 128 or 1
 end
 
