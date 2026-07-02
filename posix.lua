@@ -1,7 +1,7 @@
 local ffi = require("ffi")
 local bit = require("bit")
 
-ffi.cdef[[
+ffi.cdef [[
     typedef int pid_t;
     typedef unsigned int uid_t;
     typedef unsigned int gid_t;
@@ -23,7 +23,7 @@ ffi.cdef[[
     } passwd;
 ]]
 
-ffi.cdef[[
+ffi.cdef [[
     int poll(struct pollfd *fds, unsigned long nfds, int timeout);
 
     int pipe(int pipefd[2]);
@@ -47,12 +47,12 @@ ffi.cdef[[
 local C = ffi.C
 
 local POLL_EVENT_MAP = {
-    IN    = 0x001,
-    PRI   = 0x002,
-    OUT   = 0x004,
-    ERR   = 0x008,
-    HUP   = 0x010,
-    NVAL  = 0x020,
+    IN     = 0x001,
+    PRI    = 0x002,
+    OUT    = 0x004,
+    ERR    = 0x008,
+    HUP    = 0x010,
+    NVAL   = 0x020,
     RDNORM = 0x040,
     RDBAND = 0x080,
     WRNORM = 0x100,
@@ -231,7 +231,7 @@ function posix.getuid()
 end
 
 function posix.getpid()
-    return { pid = C.getpid() }
+    return C.getpid()
 end
 
 local function passwd_to_table(pw)

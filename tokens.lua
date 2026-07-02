@@ -26,7 +26,7 @@ function Tokenizer(input)
                 local to = input:find('}', pos + 2, true)
                 if not to then return nil, 'syntax error: unterminated param expansion' end
                 local content = input:sub(pos + 2, to)
-                table.insert { result, { type = Tokens.VAR, content = content, expand = true } }
+                table.insert(result, { type = Tokens.VAR, content = content, expand = true })
             elseif next == '?' or next == '$' then -- $? returns status, $$ pid
                 table.insert(result, { type = Tokens.VAR, content = next })
                 pos = pos + 2

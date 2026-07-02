@@ -9,9 +9,9 @@
 local function evalToken(token)
     if token.type == Tokens.VAR then
         if token.content == '?' then
-            return Settings.status
+            return tostring(Settings.status)
         elseif token.content == '$' then
-            return posix.getpid().pid
+            return tostring(posix.getpid())
         else
             return (posix.getenv(token.content) or '')
         end
@@ -45,7 +45,7 @@ function Parse(tokens)
                     if Settings.alias[eval] then
                         local alias = Settings.alias[eval]
                         command.program = alias[1]
-                        command.args = alias[2]
+                        command.args = { unpack(alias[2]) }
                     else
                         command.program = eval
                     end
