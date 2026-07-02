@@ -74,7 +74,7 @@ function RunPipeline(commands)
     closePipes(pipes)
 
     for i = 1, l do
-        if children[i] then wait(children[i]) end
+        wait(children[i])
     end
 end
 

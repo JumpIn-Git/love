@@ -20,22 +20,27 @@ function Tokenizer(input)
     while pos do
         local s = input:sub(pos, pos)
         if s == '$' then
-            local pattern = '[^%w]'            -- Until no int,char or _; TODO cant start with a number
+            local pattern = '[^%w]' -- Until no int,char or _
             local next = input:sub(pos + 1, pos + 1)
-            if next == '?' or next == '$' then -- $? returns status, $$ pid
+            if next == '{' then
+                local to = input:find('}', pos + 2, true)
+                if not to then return nil, 'syntax error: unterminated param expansion' end
+                local content = input:sub(pos + 2, to)
+                table.insert { result, { type = Tokens.VAR, content = content, expand = true } }
+            elseif next == '?' or next == '$' then -- $? returns status, $$ pid
                 table.insert(result, { type = Tokens.VAR, content = next })
                 pos = pos + 2
             elseif next:match(pattern) then                                 -- Just a regular $ no var (works if last char)
                 table.insert(result, { type = Tokens.WORD, content = '$' }) -- TODO this adds a unnessary space between args
                 pos = pos + 1
             else
-                local _end = input:find(pattern, pos + 1)
-                if not _end then -- Last item of input
+                local to = input:find(pattern, pos + 1)
+                if not to then -- Last item of input
                     table.insert(result, { type = Tokens.VAR, content = input:sub(pos + 1) })
                     break
                 end
-                table.insert(result, { type = Tokens.VAR, content = input:sub(pos + 1, _end - 1) })
-                pos = _end
+                table.insert(result, { type = Tokens.VAR, content = input:sub(pos + 1, to - 1) })
+                pos = to
             end
         elseif s == '\'' then
             local close = input:find("'", pos + 1, true)
@@ -64,14 +69,12 @@ function Tokenizer(input)
                     from = close + 1 -- Found " was escaped, move on
                 end
             end
-        elseif s == '|' then
-            if (result[#result] or {}).type == Tokens.PIPE then
-                return nil, 'syntax error: double pipe'
+        elseif s == '|' or s == ';' then
+            local type = s == '|' and Tokens.PIPE or Tokens.SEMI
+            if #result == 0 or result[#result].type == type then
+                return nil, 'syntax error: unexpected token ' .. s
             end
-            table.insert(result, { type = Tokens.PIPE })
-            pos = pos + 1
-        elseif s == ';' then
-            table.insert(result, { type = Tokens.SEMI })
+            table.insert(result, { type = type })
             pos = pos + 1
         else
             local word = {}
@@ -82,7 +85,8 @@ function Tokenizer(input)
                         table.insert(word, input:sub(pos + 1, pos + 1))
                         pos = pos + 2
                     else
-                        pos = nil                    -- TODO track EOF \ aka split line
+                        pos = nil -- TODO track EOF \ aka split line
+                        break
                     end
                 elseif char:match("[%s'\";|$]") then -- Main loop will handle this
                     break
@@ -96,7 +100,7 @@ function Tokenizer(input)
         if pos == nil then
             break
         end
-        pos = input:find("%S", pos) -- Jump to first non-space
+        pos = input:find("%S", pos) -- Jump to next non-space
     end
     return result, nil
 end

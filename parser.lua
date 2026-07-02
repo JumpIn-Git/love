@@ -33,21 +33,11 @@ end
 function Parse(tokens)
     local commands = {}
     local command = { program = nil, args = {} }
-    local semiprefix
     for _, token in ipairs(tokens) do
         if token.type == Tokens.SEMI or token.type == Tokens.PIPE then
-            if not command.program then
-                if token.type == Tokens.SEMI and #commands == 0 and (not semiprefix) then -- Command can start with 1 semi; TODO move this logic to tokenizer
-                    semiprefix = true
-                    goto ignore
-                else -- Cmd starting with pipe is invalid
-                    return nil, 'syntax error near unexpected token: ' .. (token.type == Tokens.SEMI and ';' or '|')
-                end
-            end
             command.pipe = token.type == Tokens.PIPE
             table.insert(commands, command)
             command = { program = nil, args = {} }
-            ::ignore::
         else
             local eval = evalToken(token)
             if eval ~= '' then

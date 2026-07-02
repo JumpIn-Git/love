@@ -36,7 +36,7 @@ while true do
     elseif #tokens > 0 then
         local commands, err = Parse(tokens)
         if err then
-            io.stderr:write(Name .. ': ' .. err .. '\n')
+            io.stderr:write(err .. '\n')
         else
             ExecuteCommands(commands)
         end
