@@ -14,28 +14,17 @@ if res.version then
 end
 
 while true do
-    local input, done
-    RL.handler_install(Settings.prompt(), function(str)
-        RL.handler_remove()
-        input = str
-        done = true
-    end)
-    local fds = { [0] = { events = { IN = true } } }
-    while true do
-        posix.poll(fds, -1)
-        if fds[0].revents.IN then RL.read_char() end
-        if done then break end
-    end
-    if input == nil then --Ctrl+D
+    local input = RL.readline(Settings.prompt())
+    if input == '(null)' then --Ctrl+D
         os.exit(0)
     end
 
     local tokens, err = Tokenizer(input)
-    if err then
+    if not tokens then
         io.stderr:write(Name .. ': ' .. err .. '\n')
     elseif #tokens > 0 then
         local commands, err = Parse(tokens)
-        if err then
+        if not commands then
             io.stderr:write(err .. '\n')
         else
             ExecuteCommands(commands)

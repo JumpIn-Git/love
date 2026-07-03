@@ -11,6 +11,7 @@ Tokens = {
 ---@field type number
 ---@field content string|nil
 ---@field double boolean
+---@field expand boolean
 
 ---@param input string
 ---@return Token[]?, err
@@ -20,7 +21,7 @@ function Tokenizer(input)
     while pos do
         local s = input:sub(pos, pos)
         if s == '$' then
-            local pattern = '[^%w]' -- Until no int,char or _
+            local pattern = '[^%w_]' -- Until no int,char or _
             local next = input:sub(pos + 1, pos + 1)
             if next == '{' then
                 local to = input:find('}', pos + 2, true)
