@@ -3,8 +3,64 @@
 ---@field args string[]
 ---@field pipe boolean
 
----@alias Commands Command[]
+---@return string, err
+local function expandVar(content) ---@param content string
+    local name, op, default = content:match("^([%w_]+)(:[%-%+=%?])(.*)$") -- Find :{} patterns
+    if not name then
+        name, op, default = content:match("^([%w_]+)([%-%+=%?])(.*)$")    -- Find {} patterns
+    end
+    if not name then                                                      -- Regular var
+        return posix.getenv(content) or ''
+    end
 
+    local var = posix.getenv(name)
+    if op == ":-" then
+        return (not var or var == '') and default or var
+    elseif op == "-" then
+        return (not var) and default or var
+    elseif op == ":=" then
+        if not var or var == '' then
+            local _, err = posix.setenv(name, default)
+            if err then
+                io.stderr:write(Name .. ': can\'t set ' .. name ' to default (:=)')
+            end
+            return default
+        end
+        return var
+    elseif op == "=" then
+        if not var then
+            local _, err = posix.setenv(name, default)
+            if err then
+                io.stderr:write(Name .. ': can\'t set ' .. name ' to default (=)')
+            end
+            return default
+        end
+        return var
+    elseif op == ":?" then
+        if not var or var == '' then
+            return name, default -- default holds the error msg
+        end
+        return var
+    elseif op == "?" then
+        if not var then
+            return name, default
+        end
+        return var
+    elseif op == ":+" then
+        if not var or var == '' then
+            return ''
+        end
+        return default
+    elseif op == "+" then
+        if not var then
+            return ''
+        end
+        return default
+    end
+    error('Wrong regex! Make a issue.')
+end
+
+---@return string?, err
 ---@param token Token
 local function evalToken(token)
     if token.type == Tokens.VAR then
@@ -13,6 +69,10 @@ local function evalToken(token)
         elseif token.content == '$' then
             return tostring(posix.getpid())
         else
+            if token.expand then
+                local content, err = expandVar(token.content)
+                return content, err
+            end
             return (posix.getenv(token.content) or '')
         end
     elseif token.type == Tokens.WORD then
@@ -29,7 +89,7 @@ local function evalToken(token)
 end
 
 ---@param tokens Token[]
----@return Commands?, err | Commands, err
+---@return Command[]?, err
 function Parse(tokens)
     local commands = {}
     local command = { program = nil, args = {} }
@@ -39,8 +99,11 @@ function Parse(tokens)
             table.insert(commands, command)
             command = { program = nil, args = {} }
         else
-            local eval = evalToken(token)
-            if eval ~= '' then
+            local eval, err = evalToken(token)
+            if err then
+                io.stderr:write(Name .. ': ' .. eval .. ': ' .. err .. '\n') -- :? or ?, print error and dont save command
+                command = { program = nil, args = {} }
+            elseif eval ~= '' or token.type == Tokens.QUOTED then            -- Empty strings should still be added to args (POSIX)
                 if not command.program then
                     if Settings.alias[eval] then
                         local alias = Settings.alias[eval]
