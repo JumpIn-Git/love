@@ -32,7 +32,7 @@ local function closePipes(pipes)
     end
 end
 
----@param commands Commands
+---@param commands Command[]
 function RunPipeline(commands)
     local l = #commands
     local pipes, children = {}, {}
@@ -78,7 +78,7 @@ function RunPipeline(commands)
     end
 end
 
----@param commands Commands
+---@param commands Command[]
 function ExecuteCommands(commands)
     local pipeline = {}
     for _, command in ipairs(commands) do

@@ -9,7 +9,7 @@
   in {
     devShells.${system}.default = pkgs.mkShellNoCC {
       packages = [
-        (pkgs.luajit.withPackages (p: with p; [readline argparse]))
+        (pkgs.luajit.withPackages (p: with p; [readline argparse luaposix]))
       ];
     };
   };

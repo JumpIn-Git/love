@@ -67,7 +67,7 @@ local function evalToken(token)
         if token.content == '?' then
             return tostring(Settings.status)
         elseif token.content == '$' then
-            return tostring(posix.getpid())
+            return tostring(posix.getpid().pid)
         else
             if token.expand then
                 local content, err = expandVar(token.content)
