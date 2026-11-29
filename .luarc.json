@@ -4,8 +4,7 @@
   },
   "workspace": {
     "checkThirdParty": false,
-    "library": ["luaposix-annotations", "argparse-definitions"],
-    "ignoreDir": ["luaposix-annotations", ".direnv"]
+    "library": ["luaposix-annotations", "argparse-definitions"]
   },
   "diagnostics": {
     "disable": ["redefined-local"]

@@ -27,7 +27,7 @@ function Builtins.cd(args)
 end
 
 function Builtins.exit(args)
-    local parser = argparse('exit', 'exit' .. Name .. '.')
+    local parser = argparse('exit', 'exit ' .. Name .. '.')
     parser:argument('code'):default('0'):convert(tonumber)
     local ok, res = Ppparse(parser, args)
     if not ok then return 1 end

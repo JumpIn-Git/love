@@ -1,8 +1,14 @@
+---@class Redirect
+---@field op string        -- < > >> >& <&
+---@field fd integer       -- descriptor being redirected
+---@field target string|integer -- file name, or descriptor for >& / <& (- closes)
+
 ---@class Command
 ---@field program string
 ---@field args string[]
 ---@field env table<string,string>
 ---@field pipe boolean
+---@field redirs Redirect[]
 
 ---@return string, err
 local function expandVar(content) ---@param content string
@@ -99,8 +105,10 @@ end
 ---@return Command[]?, err
 function Parse(tokens)
     local commands = {}
-    local command = { program = nil, args = {}, env = {} }
-    for _, token in ipairs(tokens) do
+    local command = { program = nil, args = {}, env = {}, redirs = {} }
+    local i, n = 1, #tokens
+    while i <= n do
+        local token = tokens[i]
         if token.type == Tokens.SEMI or token.type == Tokens.PIPE then
             if not command.program and next(command.env) then
                 local name, err = SetEnv(command) -- Just a NAME=VAL should set it globally
@@ -112,12 +120,35 @@ function Parse(tokens)
                 command.pipe = token.type == Tokens.PIPE
                 table.insert(commands, command)
             end
-            command = { program = nil, args = {}, env = {} }
+            command = { program = nil, args = {}, env = {}, redirs = {} }
+        elseif token.type == Tokens.REDIR then
+            local target_token = tokens[i + 1]
+            if not target_token or target_token.type == Tokens.REDIR
+                or target_token.type == Tokens.PIPE or target_token.type == Tokens.SEMI then
+                return nil, 'syntax error: unexpected token ' .. token.content
+            end
+            i = i + 1
+            local target, err = evalToken(target_token)
+            if err then
+                io.stderr:write(Name .. ': ' .. target .. ': ' .. err .. '\n')
+                command = { program = nil, args = {}, env = {}, redirs = {} }
+            elseif target == '' then
+                return nil, 'syntax error: empty redirection target'
+            else
+                local fd = token.fd or (token.content:sub(1, 1) == '<' and 0 or 1)
+                if token.content == '>&' or token.content == '<&' then
+                    if target ~= '-' and not target:match('^%d+$') then
+                        return nil, 'syntax error: bad file descriptor: ' .. target
+                    end
+                    target = target == '-' and '-' or tonumber(target)
+                end
+                table.insert(command.redirs, { op = token.content, fd = fd, target = target })
+            end
         else
             local eval, err = evalToken(token)
             if err then
                 io.stderr:write(Name .. ': ' .. eval .. ': ' .. err .. '\n')
-                command = { program = nil, args = {}, env = {} }
+                command = { program = nil, args = {}, env = {}, redirs = {} }
             elseif eval ~= '' or token.type == Tokens.QUOTED then
                 if not command.program then
                     if token.assign then
@@ -137,6 +168,7 @@ function Parse(tokens)
                 end
             end
         end
+        i = i + 1
     end
     if not command.program and next(command.env) then
         local name, err = SetEnv(command)

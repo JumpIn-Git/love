@@ -7,9 +7,13 @@
     system = "x86_64-linux";
     pkgs = nixpkgs.legacyPackages.${system};
   in {
-    devShells.${system}.default = pkgs.mkShellNoCC {
+    devShells.${system}.default = pkgs.mkShell {
       packages = [
-        (pkgs.luajit.withPackages (p: with p; [readline argparse luaposix]))
+        (pkgs.luajit.withPackages (p: with p; [
+          readline
+          argparse
+          luaposix
+        ]))
       ];
     };
   };

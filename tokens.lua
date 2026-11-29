@@ -5,36 +5,68 @@ Tokens = {
     PIPE   = 3, -- |
     SEMI   = 4, -- ;
     VAR    = 5, -- $USER
+    REDIR  = 6, -- < > >> >& <&
+    OR     = 7, -- ||
+    AND    = 8, -- &&
+    -- BG  = 9, -- &
 }
 
 ---@class Token
 ---@field type number
 ---@field content string|nil
----@field double boolean
----@field expand boolean
----@field assign boolean
+---@field double boolean|nil
+---@field expand boolean|nil
+---@field assign boolean|nil
+---@field fd number|boolean|nil -- redirection fd, or true when a word is an fd prefix
 
+---@param input string
+---@param pos integer
+---@param offset integer|nil
+---@return string
+local function peek(input, pos, offset)
+    local idx = pos + (offset or 1)
+    return input:sub(idx, idx)
+end
+
+---@param input string
+---@param content string
+---@param pos integer|nil
+---@return Token
+local function word_token(input, content, pos)
+    local token = { type = Tokens.WORD, content = content }
+    if content:match("^[%w_][%w_]*=") then
+        token.assign = true
+    elseif content:match("^%d+$") then
+        local after = pos and input:sub(pos, pos)
+        if after == '<' or after == '>' then
+            token.fd = true -- All-digit word glued to a redirection operator
+        end
+    end
+    return token
+end
+
+---@param input string
+---@param pos integer
+---@return string, integer|nil
 local function read_word(input, pos)
     local word = {}
     while pos <= #input do
         local char = input:sub(pos, pos)
         if char == "\\" then
-            if pos ~= #input then
-                table.insert(word, input:sub(pos + 1, pos + 1))
+            if pos < #input then
+                table.insert(word, peek(input, pos, 1))
                 pos = pos + 2
             else
-                pos = nil
-                break
+                return table.concat(word), nil
             end
         elseif char == '$' then
-            local next = input:sub(pos + 1, pos + 1)
-            if next == '{' or next == '?' or next == '$' or next:match('[%w_]') then
+            local next_char = peek(input, pos, 1)
+            if next_char == '{' or next_char == '?' or next_char == '$' or next_char:match('[%w_]') then
                 break
-            else
-                table.insert(word, char)
-                pos = pos + 1
             end
-        elseif char:match("[%s'\";|]") then
+            table.insert(word, char)
+            pos = pos + 1
+        elseif char:match("[%s'\";|<>]") then
             break
         else
             table.insert(word, char)
@@ -45,41 +77,39 @@ local function read_word(input, pos)
 end
 
 ---@param input string
----@return Token[]?, err
+---@return Token[]?, string?
 function Tokenizer(input)
     local result = {}
     local pos = input:find("%S")
     while pos do
         local s = input:sub(pos, pos)
         if s == '$' then
-            local next = input:sub(pos + 1, pos + 1)
-            if next == '{' then
-                local to = input:find('}', pos + 2, true)
-                if not to then return nil, 'syntax error: unterminated param expansion' end
-                local content = input:sub(pos + 2, to - 1)
-                table.insert(result, { type = Tokens.VAR, content = content, expand = true })
-                pos = to + 1
-            elseif next == '?' or next == '$' then
-                table.insert(result, { type = Tokens.VAR, content = next })
-                pos = pos + 2
-            elseif next == '' or next:match('[^%w_]') then
-                local content, new_pos = read_word(input, pos)
-                local token = { type = Tokens.WORD, content = content }
-                if content:match("^[%w_][%w_]*=") then
-                    token.assign = true
+            local next_char = peek(input, pos, 1)
+            if next_char == '{' then
+                local close = input:find('}', pos + 2, true)
+                if not close then
+                    return nil, 'syntax error: unterminated param expansion'
                 end
-                table.insert(result, token)
+                local content = input:sub(pos + 2, close - 1)
+                table.insert(result, { type = Tokens.VAR, content = content, expand = true })
+                pos = close + 1
+            elseif next_char == '?' or next_char == '$' then
+                table.insert(result, { type = Tokens.VAR, content = next_char })
+                pos = pos + 2
+            elseif next_char == '' or next_char:match('[^%w_]') then
+                local content, new_pos = read_word(input, pos)
+                table.insert(result, word_token(input, content, new_pos))
                 pos = new_pos
             else
-                local to = input:find('[^%w_]', pos + 1)
-                if not to then
+                local stop = input:find('[^%w_]', pos + 1)
+                if not stop then
                     table.insert(result, { type = Tokens.VAR, content = input:sub(pos + 1) })
                     break
                 end
-                table.insert(result, { type = Tokens.VAR, content = input:sub(pos + 1, to - 1) })
-                pos = to
+                table.insert(result, { type = Tokens.VAR, content = input:sub(pos + 1, stop - 1) })
+                pos = stop
             end
-        elseif s == '\'' then
+        elseif s == "'" then
             local close = input:find("'", pos + 1, true)
             if not close then
                 return nil, "syntax error: unterminated single-quoted string"
@@ -102,26 +132,52 @@ function Tokenizer(input)
                     table.insert(result, { type = Tokens.QUOTED, content = raw:gsub('\\(.)', '%1'), double = true })
                     pos = close + 1
                     break
-                else
-                    from = close + 1
                 end
+                from = close + 1
+            end
+        elseif s == '<' or s == '>' then
+            local fd
+            local prev = result[#result]
+            if prev and prev.type == Tokens.WORD and prev.fd then
+                fd = tonumber(prev.content)
+                table.remove(result, #result)
+            end
+            local after = peek(input, pos, 1)
+            if s == '>' and after == '>' then
+                table.insert(result, { type = Tokens.REDIR, content = '>>', fd = fd })
+                pos = pos + 2
+            elseif after == '&' then
+                table.insert(result, { type = Tokens.REDIR, content = s .. '&', fd = fd })
+                pos = pos + 2
+            else
+                table.insert(result, { type = Tokens.REDIR, content = s, fd = fd })
+                pos = pos + 1
             end
         elseif s == '|' or s == ';' then
-            local type = s == '|' and Tokens.PIPE or Tokens.SEMI
-            if #result == 0 or result[#result].type == type then
-                return nil, 'syntax error: unexpected token ' .. s
+            if s == '|' and peek(input, pos, 1) == '|' then
+                table.insert(result, { type = Tokens.OR })
+                pos = pos + 2
+            else
+                local tok_type = s == '|' and Tokens.PIPE or Tokens.SEMI
+                table.insert(result, { type = tok_type })
+                pos = pos + 1
             end
-            table.insert(result, { type = type })
-            pos = pos + 1
+        elseif s == '&' then
+            if peek(input, pos, 1) == '&' then
+                if peek(input, pos, 2) == '&' then
+                    return nil, 'syntax error: unexpected token &'
+                end
+                table.insert(result, { type = Tokens.AND })
+                pos = pos + 2
+            else
+                return nil, 'syntax error: & isnt supported yet'
+            end
         else
             local content, new_pos = read_word(input, pos)
-            local token = { type = Tokens.WORD, content = content }
-            if content:match("^[%w_][%w_]*=") then
-                token.assign = true
-            end
-            table.insert(result, token)
+            table.insert(result, word_token(input, content, new_pos))
             pos = new_pos
         end
+
         if pos == nil then
             break
         end
