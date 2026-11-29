@@ -140,7 +140,7 @@ function Parse(tokens)
                     if target ~= '-' and not target:match('^%d+$') then
                         return nil, 'syntax error: bad file descriptor: ' .. target
                     end
-                    target = target == '-' and '-' or tonumber(target)
+                    local target = target == '-' and '-' or tonumber(target)
                 end
                 table.insert(command.redirs, { op = token.content, fd = fd, target = target })
             end

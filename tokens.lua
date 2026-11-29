@@ -16,7 +16,6 @@ Tokens = {
 ---@field content string|nil
 ---@field double boolean|nil
 ---@field expand boolean|nil
----@field assign boolean|nil
 ---@field fd number|boolean|nil -- redirection fd, or true when a word is an fd prefix
 
 ---@param input string
@@ -33,16 +32,11 @@ end
 ---@param pos integer|nil
 ---@return Token
 local function word_token(input, content, pos)
-    local token = { type = Tokens.WORD, content = content }
-    if content:match("^[%w_][%w_]*=") then
-        token.assign = true
-    elseif content:match("^%d+$") then
-        local after = pos and input:sub(pos, pos)
-        if after == '<' or after == '>' then
-            token.fd = true -- All-digit word glued to a redirection operator
-        end
-    end
-    return token
+    return {
+        type = Tokens.WORD,
+        content = content,
+        fd = pos and content:match("^%d+$") and (input:sub(pos, pos) == '<' or input:sub(pos, pos) == '>')
+    }
 end
 
 ---@param input string
@@ -176,10 +170,6 @@ function Tokenizer(input)
             local content, new_pos = read_word(input, pos)
             table.insert(result, word_token(input, content, new_pos))
             pos = new_pos
-        end
-
-        if pos == nil then
-            break
         end
         pos = input:find("%S", pos)
     end
