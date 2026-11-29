@@ -19,6 +19,10 @@ function Run(command)                                                  -- Non pi
     if not pid then
         io.stderr:write(Name .. ': fork failed: ' .. (err or 'unknown error') .. '\n')
     elseif pid == 0 then -- Child process
+        local name, err = SetEnv(command)
+        if err then
+            io.stderr:write(Name .. ': ' .. name .. ': ' .. err .. '\n')
+        end
         execp(command.program, command.args)
     else
         wait(pid)
@@ -60,6 +64,11 @@ function RunPipeline(commands)
             end
 
             closePipes(pipes)
+
+            local name, err = SetEnv(command)
+            if err then
+                io.stderr:write(Name .. ': ' .. name .. ': ' .. err .. '\n')
+            end
 
             if Builtins[command.program] then
                 posix._exit(Builtins[command.program](command.args) or 0)

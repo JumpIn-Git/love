@@ -1,7 +1,7 @@
 Tokens = {
     EOF    = 0,
-    WORD   = 1, -- Commands, arguments, variable names
-    QUOTED = 2, -- Substrings with differnet expansion ruling
+    WORD   = 1,
+    QUOTED = 2, -- Substrings with different expansion ruling
     PIPE   = 3, -- |
     SEMI   = 4, -- ;
     VAR    = 5, -- $USER
@@ -12,16 +12,46 @@ Tokens = {
 ---@field content string|nil
 ---@field double boolean
 ---@field expand boolean
+---@field assign boolean
+
+local function read_word(input, pos)
+    local word = {}
+    while pos <= #input do
+        local char = input:sub(pos, pos)
+        if char == "\\" then
+            if pos ~= #input then
+                table.insert(word, input:sub(pos + 1, pos + 1))
+                pos = pos + 2
+            else
+                pos = nil
+                break
+            end
+        elseif char == '$' then
+            local next = input:sub(pos + 1, pos + 1)
+            if next == '{' or next == '?' or next == '$' or next:match('[%w_]') then
+                break
+            else
+                table.insert(word, char)
+                pos = pos + 1
+            end
+        elseif char:match("[%s'\";|]") then
+            break
+        else
+            table.insert(word, char)
+            pos = pos + 1
+        end
+    end
+    return table.concat(word), pos
+end
 
 ---@param input string
 ---@return Token[]?, err
 function Tokenizer(input)
     local result = {}
-    local pos = input:find("%S") -- Jump to first non-space
+    local pos = input:find("%S")
     while pos do
         local s = input:sub(pos, pos)
         if s == '$' then
-            local pattern = '[^%w_]' -- Until no int,char or _
             local next = input:sub(pos + 1, pos + 1)
             if next == '{' then
                 local to = input:find('}', pos + 2, true)
@@ -29,15 +59,20 @@ function Tokenizer(input)
                 local content = input:sub(pos + 2, to - 1)
                 table.insert(result, { type = Tokens.VAR, content = content, expand = true })
                 pos = to + 1
-            elseif next == '?' or next == '$' then -- $? returns status, $$ pid
+            elseif next == '?' or next == '$' then
                 table.insert(result, { type = Tokens.VAR, content = next })
                 pos = pos + 2
-            elseif next:match(pattern) then                                 -- Just a regular $ no var (works if last char)
-                table.insert(result, { type = Tokens.WORD, content = '$' }) -- TODO this adds a unnessary space between args
-                pos = pos + 1
+            elseif next == '' or next:match('[^%w_]') then
+                local content, new_pos = read_word(input, pos)
+                local token = { type = Tokens.WORD, content = content }
+                if content:match("^[%w_][%w_]*=") then
+                    token.assign = true
+                end
+                table.insert(result, token)
+                pos = new_pos
             else
-                local to = input:find(pattern, pos + 1)
-                if not to then -- Last item of input
+                local to = input:find('[^%w_]', pos + 1)
+                if not to then
                     table.insert(result, { type = Tokens.VAR, content = input:sub(pos + 1) })
                     break
                 end
@@ -49,7 +84,7 @@ function Tokenizer(input)
             if not close then
                 return nil, "syntax error: unterminated single-quoted string"
             end
-            table.insert(result, { type = Tokens.QUOTED, content = input:sub(pos + 1, close - 1) }) -- ' doesnt need any special \ handling
+            table.insert(result, { type = Tokens.QUOTED, content = input:sub(pos + 1, close - 1) })
             pos = close + 1
         elseif s == '"' then
             local from = pos + 1
@@ -68,7 +103,7 @@ function Tokenizer(input)
                     pos = close + 1
                     break
                 else
-                    from = close + 1 -- Found " was escaped, move on
+                    from = close + 1
                 end
             end
         elseif s == '|' or s == ';' then
@@ -79,30 +114,18 @@ function Tokenizer(input)
             table.insert(result, { type = type })
             pos = pos + 1
         else
-            local word = {}
-            while pos <= #input do
-                local char = input:sub(pos, pos)
-                if char == "\\" then
-                    if pos ~= #input then
-                        table.insert(word, input:sub(pos + 1, pos + 1))
-                        pos = pos + 2
-                    else
-                        pos = nil -- TODO track EOF \ aka split line
-                        break
-                    end
-                elseif char:match("[%s'\";|$]") then -- Main loop will handle this
-                    break
-                else
-                    table.insert(word, char)
-                    pos = pos + 1
-                end
+            local content, new_pos = read_word(input, pos)
+            local token = { type = Tokens.WORD, content = content }
+            if content:match("^[%w_][%w_]*=") then
+                token.assign = true
             end
-            table.insert(result, { type = Tokens.WORD, content = table.concat(word) })
+            table.insert(result, token)
+            pos = new_pos
         end
         if pos == nil then
             break
         end
-        pos = input:find("%S", pos) -- Jump to next non-space
+        pos = input:find("%S", pos)
     end
     return result, nil
 end

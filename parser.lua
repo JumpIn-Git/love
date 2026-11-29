@@ -1,6 +1,7 @@
 ---@class Command
 ---@field program string
 ---@field args string[]
+---@field env table<string,string>
 ---@field pipe boolean
 
 ---@return string, err
@@ -22,7 +23,7 @@ local function expandVar(content) ---@param content string
         if not var or var == '' then
             local _, err = posix.setenv(name, default)
             if err then
-                io.stderr:write(Name .. ': can\'t set ' .. name ' to default (:=)')
+                io.stderr:write(Name .. ': can\'t set ' .. name .. ' to default (:=)')
             end
             return default
         end
@@ -31,7 +32,7 @@ local function expandVar(content) ---@param content string
         if not var then
             local _, err = posix.setenv(name, default)
             if err then
-                io.stderr:write(Name .. ': can\'t set ' .. name ' to default (=)')
+                io.stderr:write(Name .. ': can\'t set ' .. name .. ' to default (=)')
             end
             return default
         end
@@ -57,7 +58,6 @@ local function expandVar(content) ---@param content string
         end
         return default
     end
-    error('Wrong regex! Make a issue.')
 end
 
 ---@return string?, err
@@ -70,8 +70,7 @@ local function evalToken(token)
             return tostring(posix.getpid().pid)
         else
             if token.expand then
-                local content, err = expandVar(token.content)
-                return content, err
+                return expandVar(token.content)
             end
             return (posix.getenv(token.content) or '')
         end
@@ -88,24 +87,45 @@ local function evalToken(token)
     end
 end
 
+---@return string?, string?
+function SetEnv(command)
+    for name, value in pairs(command.env) do
+        local _, err = posix.setenv(name, value)
+        if err then return name, err end
+    end
+end
+
 ---@param tokens Token[]
 ---@return Command[]?, err
 function Parse(tokens)
     local commands = {}
-    local command = { program = nil, args = {} }
+    local command = { program = nil, args = {}, env = {} }
     for _, token in ipairs(tokens) do
         if token.type == Tokens.SEMI or token.type == Tokens.PIPE then
-            command.pipe = token.type == Tokens.PIPE
-            table.insert(commands, command)
-            command = { program = nil, args = {} }
+            if not command.program and next(command.env) then
+                local name, err = SetEnv(command) -- Just a NAME=VAL should set it globally
+                if err then
+                    io.stderr:write(Name .. ': ' .. name .. ': ' .. err .. '\n')
+                end
+            end
+            if command.program then
+                command.pipe = token.type == Tokens.PIPE
+                table.insert(commands, command)
+            end
+            command = { program = nil, args = {}, env = {} }
         else
             local eval, err = evalToken(token)
             if err then
-                io.stderr:write(Name .. ': ' .. eval .. ': ' .. err .. '\n') -- :? or ?, print error and dont save command
-                command = { program = nil, args = {} }
-            elseif eval ~= '' or token.type == Tokens.QUOTED then            -- Empty strings should still be added to args (POSIX)
+                io.stderr:write(Name .. ': ' .. eval .. ': ' .. err .. '\n')
+                command = { program = nil, args = {}, env = {} }
+            elseif eval ~= '' or token.type == Tokens.QUOTED then
                 if not command.program then
-                    if Settings.alias[eval] then
+                    if token.assign then
+                        local name, value = eval:match("^([%w_]+)=(.*)$")
+                        if name then
+                            command.env[name] = value
+                        end
+                    elseif Settings.alias[eval] then
                         local alias = Settings.alias[eval]
                         command.program = alias[1]
                         command.args = { unpack(alias[2]) }
@@ -116,6 +136,12 @@ function Parse(tokens)
                     table.insert(command.args, eval)
                 end
             end
+        end
+    end
+    if not command.program and next(command.env) then
+        local name, err = SetEnv(command)
+        if err then
+            io.stderr:write(Name .. ': ' .. name .. ': ' .. err .. '\n')
         end
     end
     if command.program then
